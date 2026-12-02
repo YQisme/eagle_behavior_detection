@@ -19,6 +19,7 @@ class EventHistory:
     def __init__(self,root):
         self.root=Path(root); self.root.mkdir(parents=True,exist_ok=True)
         self.lock=threading.RLock(); self.active=None
+        self._summary_lock=threading.Lock(); self._summary_cache={}
 
     def _read(self,event):
         return json.loads((self.root/event/'event.json').read_text(encoding='utf-8'))
@@ -82,6 +83,51 @@ class EventHistory:
                 except (OSError,ValueError): continue
                 if len(rows)>=limit: break
             return rows
+
+    def get(self,event):
+        if not isinstance(event,str) or not ID_RE.fullmatch(event):return None
+        with self.lock:
+            try:return self._read(event)
+            except (OSError,ValueError):return None
+
+    def page(self,page=1,size=20,label='',start='',end='',query='',order='newest'):
+        """Enumerate compact event summaries; only re-read changed metadata files."""
+        if size not in (20,50,100) or page<1 or order not in ('newest','oldest'):raise ValueError('Invalid page')
+        for value in (start,end):
+            if value and not re.fullmatch(r'\d{4}-\d{2}-\d{2}',value):raise ValueError('Invalid date')
+            if value:datetime.strptime(value,'%Y-%m-%d')
+        if start and end and start>end:raise ValueError('Invalid date range')
+        needle=query.strip().casefold(); rows=[]; labels=set()
+        with self._summary_lock:
+            seen=set()
+            for folder in self.root.iterdir():
+                event=folder.name
+                if not ID_RE.fullmatch(event) or not folder.is_dir():continue
+                try:
+                    stat=(folder/'event.json').stat(); stamp=(stat.st_mtime_ns,stat.st_size)
+                    cached=self._summary_cache.get(event)
+                    if cached is None or cached[0]!=stamp:
+                        r=self._read(event)
+                        first=str(r.get('first_evidence') or '');last=str(r.get('last_evidence') or '')
+                        title=str(r.get('label') or r.get('mode') or '未分类'); first_seen=float(r['first_seen'])
+                        if not isinstance(r.get('segments'),list):continue
+                        summary={'id':event,'label':title,'first_seen':first_seen,'last_seen':float(r.get('last_seen',first_seen)),
+                                 'detections':int(r.get('detections',0)),'segment_count':len(r['segments']),
+                                 'first_evidence':first[:240]+('…' if len(first)>240 else '')}
+                        cached=(stamp,summary,(title+' '+first+' '+last).casefold(),datetime.fromtimestamp(first_seen).strftime('%Y-%m-%d'))
+                        self._summary_cache[event]=cached
+                    seen.add(event); _,summary,searchable,day=cached; labels.add(summary['label'])
+                    if label and summary['label']!=label:continue
+                    if start and day<start or end and day>end:continue
+                    if needle and needle not in searchable:continue
+                    rows.append(summary)
+                except (OSError,ValueError,TypeError,KeyError,OverflowError):continue
+            self._summary_cache={key:value for key,value in self._summary_cache.items() if key in seen}
+            total_all=len(seen)
+        rows.sort(key=lambda r:(r['first_seen'],r['id']),reverse=order=='newest')
+        total=len(rows); pages=max(1,(total+size-1)//size); page=min(page,pages)
+        return {'records':rows[(page-1)*size:page*size],'total':total,'total_all':total_all,'page':page,
+                'page_size':size,'pages':pages,'labels':sorted(labels)}
 
     def media(self,event,segment,name):
         if not ID_RE.fullmatch(event) or not re.fullmatch(r'[0-9]{4}',segment) or not MEDIA_RE.fullmatch(name):return None

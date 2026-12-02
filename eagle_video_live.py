@@ -469,6 +469,47 @@ HISTORY_PAGE=HISTORY_PAGE.replace("$('locateEvidence').onclick=locateEvidence;",
 HISTORY_PAGE=HISTORY_PAGE.replace("if(request===locRequest)$('locateEvidence').disabled=false", "if(request===locRequest)$('locateEvidence').disabled=!$('enableLocation').checked",1)
 HISTORY_PAGE=HISTORY_PAGE.replace("stop();active=null;locRequest++;$('locationImage').hidden=true", "stop();active=null;setLocationOption(false)",1)
 
+# Compact, server-paged history list; details are loaded only on demand.
+HISTORY_PAGE=HISTORY_PAGE.replace('全选当前列表','全选本页',1)
+HISTORY_PAGE=HISTORY_PAGE.replace('<div id="list"></div>',r'''<form id="historyFilters" class="history-filters"><label>行为类型 <select id="filterLabel"><option value="">全部类型</option></select></label><label>起始日期 <input id="filterStart" type="date"></label><label>结束日期 <input id="filterEnd" type="date"></label><label class="filter-search">关键词 <input id="filterQuery" maxlength="200" placeholder="搜索行为或证据描述"></label><button type="submit" class="primary">查询</button><button id="clearFilters" type="button">重置</button></form><div class="list-controls row"><label>排序 <select id="historyOrder"><option value="newest">最新在前</option><option value="oldest">最早在前</option></select></label><label>每页 <select id="pageSize"><option value="20">20 条</option><option value="50">50 条</option><option value="100">100 条</option></select></label><span id="listStatus" class="muted" role="status" aria-live="polite"></span></div><div class="history-table-wrap"><table class="history-table"><thead><tr><th scope="col">选择</th><th scope="col">行为类型</th><th scope="col">首次发现</th><th scope="col">最近发现</th><th scope="col">阳性次数</th><th scope="col">片段</th><th scope="col">证据摘要</th><th scope="col">操作</th></tr></thead><tbody id="list"></tbody></table></div><nav class="pagination row" aria-label="历史分页"><button id="firstPage" type="button">首页</button><button id="prevPage" type="button">上一页</button><span id="pageInfo" class="muted"></span><button id="nextPage" type="button">下一页</button><button id="lastPage" type="button">末页</button><label>跳转 <input id="pageJump" type="number" min="1" value="1" aria-label="页码"></label><button id="jumpPage" type="button">前往</button></nav>''',1)
+HISTORY_PAGE=HISTORY_PAGE.replace('</style>', '''
+.history-filters{display:flex;align-items:end;gap:12px;flex-wrap:wrap;padding:14px;margin:14px 0;background:#203040;border-radius:10px}.history-filters label{display:flex;flex-direction:column;gap:5px;color:#c2d3e1;font-size:.9rem}.history-filters input,.pagination input{font:inherit;color:white;background:#172633;border:1px solid #71899f;border-radius:7px;padding:8px;min-width:0;color-scheme:dark}.filter-search{flex:1;min-width:170px}.primary{background:#2c658b}.list-controls{margin:10px 0}.history-table-wrap{overflow:auto;border:1px solid #385269;border-radius:10px}.history-table{border-collapse:collapse;width:100%;min-width:980px;background:#1b2a38;font-size:.91rem}.history-table th{background:#294156;color:#e1edf6;text-align:left;white-space:nowrap}.history-table td,.history-table th{padding:10px 9px;border-bottom:1px solid #31495c;vertical-align:middle}.history-table tr:last-child td{border-bottom:0}.history-table tbody tr:hover{background:#243a4d}.history-table td:not(.summary-cell){white-space:nowrap}.history-table .summary-cell{max-width:260px;white-space:normal;overflow-wrap:anywhere;line-height:1.4;color:#c8d5e1}.history-table .summary-cell span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}.history-table td input{width:17px;height:17px;accent-color:#68b9ef}.history-table .type-tag{display:inline-block;padding:4px 8px;border-radius:6px;background:#60441d;color:#ffe2a9;font-weight:600}.history-table .empty-row{text-align:center;padding:28px;color:#acbece}.pagination{justify-content:center;margin:16px 0 24px}.pagination input{width:64px}.pagination button:disabled,button:disabled{opacity:.45;cursor:not-allowed}@media(max-width:760px){.history-filters{gap:8px}.history-filters label{min-width:130px}.history-filters .filter-search{flex-basis:100%}.pagination{gap:6px}}
+</style>''',1)
+HISTORY_PAGE=HISTORY_PAGE.replace('locRequest=0;', 'locRequest=0,currentPage=1,historyPages=1,historyTotal=0,queryVersion=0,detailVersion=0;',1)
+_load_start=HISTORY_PAGE.index('async function load()');_load_end=HISTORY_PAGE.index('function checks()',_load_start)
+HISTORY_PAGE=HISTORY_PAGE[:_load_start]+r'''
+function renderRows(){
+  const body=$('list');body.replaceChildren();
+  if(!records.length){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=8;td.className='empty-row';td.textContent='没有符合条件的历史记录';tr.append(td);body.append(tr);return}
+  for(const r of records){
+    const tr=document.createElement('tr');const cell=(text,cls)=>{const td=document.createElement('td');if(cls)td.className=cls;if(text!==undefined)td.textContent=text;tr.append(td);return td};
+    const c=document.createElement('input');c.type='checkbox';c.dataset.event=r.id;c.setAttribute('aria-label','选择 '+r.label+' '+t(r.first_seen));c.onchange=selectionChanged;cell().append(c);
+    const tag=document.createElement('span');tag.className='type-tag';tag.textContent=r.label;cell().append(tag);
+    cell(t(r.first_seen));cell(t(r.last_seen));cell(r.detections);cell(r.segment_count);
+    const summary=document.createElement('span');summary.textContent=r.first_evidence||'—';summary.title=r.first_evidence||'';cell(undefined,'summary-cell').append(summary);
+    const b=document.createElement('button');b.type='button';b.textContent='查看证据';b.onclick=()=>openEvent(r.id,b);cell().append(b);body.append(tr);
+  }
+}
+async function openEvent(id,b){const seq=++detailVersion;b.disabled=true;b.textContent='读取中…';try{const res=await fetch('/history-event?event='+encodeURIComponent(id),{cache:'no-store'});const data=await res.json();if(seq!==detailVersion)return;if(!res.ok)throw Error(data.error||'读取失败');if(!data.segments?.length)throw Error('该事件没有可查看的证据片段');show(data)}catch(e){if(seq===detailVersion)$('listStatus').textContent='无法打开：'+e.message}finally{b.disabled=false;b.textContent='查看证据'}}
+function updatePager(){ $('firstPage').disabled=$('prevPage').disabled=currentPage<=1;$('nextPage').disabled=$('lastPage').disabled=currentPage>=historyPages;$('pageInfo').textContent='第 '+currentPage+' / '+historyPages+' 页';$('pageJump').max=historyPages;$('pageJump').value=currentPage; }
+function gotoPage(page){if(!Number.isInteger(page))return;currentPage=Math.max(1,Math.min(historyPages,page));load()}
+async function load(){
+  const seq=++queryVersion,start=$('filterStart').value,end=$('filterEnd').value;
+  if(start&&end&&start>end){$('listStatus').textContent='起始日期不能晚于结束日期';return}
+  $('listStatus').textContent='正在读取…';
+  const params=new URLSearchParams({page:currentPage,size:$('pageSize').value,label:$('filterLabel').value,start,end,q:$('filterQuery').value.trim(),order:$('historyOrder').value});
+  try{const res=await fetch('/history-page?'+params,{cache:'no-store'}),data=await res.json();if(seq!==queryVersion)return;if(!res.ok)throw Error(data.error||'读取失败');
+    const selected=$('filterLabel').value;$('filterLabel').replaceChildren(new Option('全部类型',''),...data.labels.map(v=>new Option(v,v)));if(selected&&data.labels.includes(selected))$('filterLabel').value=selected;
+    records=data.records;currentPage=data.page;historyPages=data.pages;historyTotal=data.total_all;
+    $('count').textContent='全部 '+data.total_all+' 条事件 | 符合条件 '+data.total+' 条';$('listStatus').textContent='';renderRows();updatePager();selectionChanged();
+  }catch(e){if(seq===queryVersion)$('listStatus').textContent='读取失败：'+e.message}
+}
+$('historyFilters').onsubmit=e=>{e.preventDefault();currentPage=1;load()};$('filterLabel').onchange=()=>{currentPage=1;load()};$('clearFilters').onclick=()=>{$('filterLabel').value=$('filterStart').value=$('filterEnd').value=$('filterQuery').value='';currentPage=1;load()};
+$('historyOrder').onchange=$('pageSize').onchange=()=>{currentPage=1;load()};$('firstPage').onclick=()=>gotoPage(1);$('prevPage').onclick=()=>gotoPage(currentPage-1);$('nextPage').onclick=()=>gotoPage(currentPage+1);$('lastPage').onclick=()=>gotoPage(historyPages);$('jumpPage').onclick=()=>gotoPage(Number($('pageJump').value));$('pageJump').onkeydown=e=>{if(e.key==='Enter')gotoPage(Number($('pageJump').value))};
+'''+HISTORY_PAGE[_load_end:]
+HISTORY_PAGE=HISTORY_PAGE.replace("$('deleteAll').disabled=!records.length", "$('deleteAll').disabled=!historyTotal",1)
+HISTORY_PAGE=HISTORY_PAGE.replace('确认清空全部历史记录？记录会移至本地回收目录。','确认清空所有 '+"'+historyTotal+'"+' 条历史记录（包括其他页及未筛选出的记录）？记录会移至本地回收目录。',1)
+
 class Handler(BaseHTTPRequestHandler):
     def reply(self,code,data,mime):
         self.send_response(code); self.send_header('Content-Type',mime); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(data))); self.end_headers(); self.wfile.write(data)
@@ -477,6 +518,19 @@ class Handler(BaseHTTPRequestHandler):
         if self.path=='/': self.reply(200,PAGE.encode(),'text/html; charset=utf-8')
         elif self.path=='/history-view': self.reply(200,HISTORY_PAGE.encode(),'text/html; charset=utf-8')
         elif self.path=='/history': self.js(200,history.list())
+        elif urlsplit(self.path).path=='/history-page':
+            try:
+                params=parse_qs(urlsplit(self.path).query,keep_blank_values=True)
+                def param(key,default=''):return params.get(key,[default])[0]
+                label=param('label');query=param('q');start=param('start');end=param('end');order=param('order','newest')
+                if len(label)>100 or len(query)>200:raise ValueError()
+                data=history.page(page=int(param('page','1')),size=int(param('size','20')),label=label,start=start,end=end,query=query,order=order)
+                return self.js(200,data)
+            except (ValueError,TypeError,OverflowError):return self.js(400,{'error':'无效的分页或筛选参数'})
+        elif urlsplit(self.path).path=='/history-event':
+            event=parse_qs(urlsplit(self.path).query).get('event',[''])[0];data=history.get(event)
+            if data is None:return self.js(404,{'error':'历史事件不存在'})
+            return self.js(200,data)
         elif urlsplit(self.path).path=='/prompt':
             key=parse_qs(urlsplit(self.path).query).get('mode',[None])[0]
             with lock:
