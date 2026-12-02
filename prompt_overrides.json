@@ -1,0 +1,3 @@
+{
+  "custom_22218f6ee88f": "Does any person in the video raise a cup, mug, bottle or other drinking container to their lips? Count visible contact or an unmistakable drinking posture as PRESENT. Do not require swallowing, visible liquid or a full motion sequence. Holding a cup away from the mouth is not enough. If the cup-mouth relationship cannot be seen, output UNCERTAIN."
+}

@@ -1,0 +1,35 @@
+# Local credentials and camera configuration
+/camera_config.json
+/.env
+/.env.*
+/token.txt
+
+# Large model artifacts and local dependency wheels
+/models/
+/wheels/
+*.safetensors
+*.pt
+*.pth
+
+# Python environments, caches and build outputs
+/.eagle2-venv/
+/.venv/
+/.hf-cache/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+build/
+dist/
+*.egg-info/
+
+# Local recordings and runtime artifacts
+/history/
+*.log
+*.tmp
+
+# Editor and Windows metadata
+.vscode/
+.idea/
+Thumbs.db
+Desktop.ini

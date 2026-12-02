@@ -1,0 +1,3 @@
+{
+  "rtsp_url": "rtsp://USERNAME:PASSWORD@CAMERA_IP:554/h265/ch1/main/av_stream"
+}
