@@ -1,6 +1,8 @@
 # Eagle 行为识别与 LocateAnything 证据定位
 
-独立运行的 Windows 本地视频行为检测项目，无需 YOLO。实时分析使用 Eagle2-2B；打开异常历史证据并勾选“启用人员定位”后，才使用 LocateAnything-3B 定位并绘制候选框。当前本地项目已包含两个模型的完整权重。
+![封面](./效果图.jpg)
+
+独立运行的 Windows 本地视频行为检测项目，无需 YOLO。实时分析使用 Eagle2-2B；并配合 LocateAnything-3B 定位并绘制候选框。
 
 ## 主要功能
 
@@ -182,3 +184,45 @@ powershell -ExecutionPolicy Bypass -File .\setup.ps1
 原项目的历史记录、登录 token、旧模型及旧版脚本均未迁移。异常检测和候选框均需人工核实。
 
 原模型及代码许可证见各模型目录和 `Embodied/LICENSE_MODEL`。
+
+## 模型来源与参考文献
+
+本项目使用 NVIDIA 发布的两种视觉语言模型（VLM），未重新训练模型。Eagle2-2B 负责行为语义判断，LocateAnything-3B 负责按需视觉定位，两者用途不同。
+
+### Eagle2-2B（行为识别）
+
+- 官方模型及权重：[nvidia/Eagle2-2B — Hugging Face](https://huggingface.co/nvidia/Eagle2-2B)
+- 官方源代码：[NVlabs/Eagle — GitHub](https://github.com/NVlabs/Eagle)
+- 官方技术报告：Zhiqi Li et al. (2025). *Eagle 2: Building Post-Training Data Strategies from Scratch for Frontier Vision-Language Models*. [arXiv:2501.14818](https://arxiv.org/abs/2501.14818).
+- 本地模型目录：`models/Eagle2-2B/`；本项目通过 `eagle2_small.py` 进行图像及视频推理。
+
+```bibtex
+@article{li2025eagle2,
+  title   = {Eagle 2: Building Post-Training Data Strategies from Scratch for Frontier Vision-Language Models},
+  author  = {Li, Zhiqi and others},
+  journal = {arXiv preprint arXiv:2501.14818},
+  year    = {2025},
+  url     = {https://arxiv.org/abs/2501.14818}
+}
+```
+
+### LocateAnything-3B（人员定位）
+
+- 官方模型及权重：[nvidia/LocateAnything-3B — Hugging Face](https://huggingface.co/nvidia/LocateAnything-3B)
+- 官方源代码：[NVlabs/Eagle/Embodied — GitHub](https://github.com/NVlabs/Eagle/tree/main/Embodied)
+- NVIDIA 研究项目：[LocateAnything 项目主页](https://research.nvidia.com/labs/lpr/locate-anything/)
+- 官方演示：[LocateAnything — Hugging Face Spaces](https://huggingface.co/spaces/nvidia/LocateAnything)
+- 论文：Shihao Wang et al. (2026). *LocateAnything: Fast and High-Quality Vision-Language Grounding with Parallel Box Decoding*. [arXiv:2605.27365](https://arxiv.org/abs/2605.27365).
+- 本地模型目录：`models/LocateAnything-3B/`；本项目通过 `locate_demo.py` 和 `Embodied/locateanything_worker.py` 提供定位服务。其并行框解码（Parallel Box Decoding，PBD）用于视觉定位任务。
+
+```bibtex
+@article{wang2026locateanything,
+  title   = {LocateAnything: Fast and High-Quality Vision-Language Grounding with Parallel Box Decoding},
+  author  = {Wang, Shihao and Liu, Shilong and others},
+  journal = {arXiv preprint arXiv:2605.27365},
+  year    = {2026},
+  url     = {https://arxiv.org/abs/2605.27365}
+}
+```
+
+
